@@ -54,7 +54,7 @@ async def create_link(kind, chat, ids=None, first=None, last=None) -> str:
 
 
 def _share(url: str) -> str:
-    return "https://t.me/share/url?url=" + quote(url)
+    return "https://t.me/share/url?url=" + quote(url, safe="")  # fully encoded, safe for ?p= / &start=
 
 
 async def send_link(m: Message, code: str, count: int, title: str):
