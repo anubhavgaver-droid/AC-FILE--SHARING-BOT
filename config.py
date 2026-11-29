@@ -16,7 +16,7 @@ DB_NAME = os.getenv("DB_NAME", "monetag_bot")
 
 # Secret key for encrypting link payloads. Any long random text. Falls back to BOT_TOKEN if empty.
 # Keep it the same forever - changing it breaks all existing links.
-LINK_SECRET = os.getenv("LINK_SECRET", "")
+LINK_SECRET = os.getenv("LINK_SECRET", "Anubhavxxxbyaaaaaaaaacccccxxx")
 
 MAX_BATCH = int(os.getenv("MAX_BATCH", "5000"))   # max messages in one /batch range
 FSUB_MAX = 10   # max force-subscribe channels (hard limit)
