@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3 - permanent links + plugins folder
+- ♾ Permanent links (Settings -> File Store): ON/OFF toggle + 🌐 Redirector URL. When a link is created the bot shows BOTH the bot link and the permanent link, each with its own Share button (same in the Links list)
+- Permanent link = your Vercel redirector page; it asks the bot (/bot.json) for the CURRENT bot username, so after a ban just change BOT_TOKEN on Render and all permanent links open the new bot
+- redirector/ folder: ready Vercel page (countdown, Open in Telegram, Copy link) + vercel.json + README
+- LINK_SECRET is required before permanent links can be switched ON (links must not depend on BOT_TOKEN)
+- New plugins/ folder: links, fsub, verify, shortener, svcycle, linkcrypt, permalink moved/added there
+
 ## v2.2 - one clean Settings panel
 - Single Settings panel with 4 pages and Back / Next: 1 Verification · 2 Mini App & Rewards · 3 File Store · 4 Manage
 - Verification page: nothing active -> [➕ Add Verification] -> choose Monetag Ad or Shortener; active one shows ALL its settings (zone, token/verify tag, in-app ads, timers, shortener, tutorial) + Change / Remove. Only one can be active

@@ -6,7 +6,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 
 import config
 from db import db
-from linkcrypt import link_url
+from plugins.linkcrypt import link_url
+from plugins.permalink import enabled as permalink_on, permanent_url
 from ui import PER_PAGE, admin_filter, b, pager, tick, timer_btn
 
 store_router = Router()
@@ -19,12 +20,14 @@ def store_page():
     text = ("📁 <b>File Store</b>\n\n"
             f"🗄 DB channel: <code>{db.get('db_channel') or 'not set'}</code>\n"
             f"📜 Log channel: <code>{db.get('log_channel') or 'not set'}</code>\n"
-            f"📢 Force sub: <b>{db.fsub_n}</b>/{config.FSUB_MAX} channels\n\n"
+            f"📢 Force sub: <b>{db.fsub_n}</b>/{config.FSUB_MAX} channels\n"
+            f"♾ Permanent link: {'ON ✅' if permalink_on() else 'OFF ❌'}\n\n"
             "Commands: /genlink · /batch · /custom_batch")
     rows = [
         [b(tick("DB Channel", db.get("db_channel")), "c:db_channel:p3"),
          b(tick("Log Channel", db.get("log_channel")), "c:log_channel:p3")],
         [b(f"📢 Force Sub ({db.fsub_n}/{config.FSUB_MAX})", "fs:menu"), b("🔗 Links", "lk:0")],
+        [b(tick("Permanent Link", permalink_on()), "t:permalink_on:p3"), b("🌐 Redirector", "s:permalink_url:p3")],
         [timer_btn("autodel_minutes", "p3", on=db.geti("autodel_minutes", 0) > 0)],
         [b(tick("Start Sticker", db.get("start_sticker")), "k:start_sticker:p3"), timer_btn("sticker_secs", "p3")],
         [b("📝 Welcome Text", "s:welcome:p3")],
@@ -44,7 +47,8 @@ async def links_view(page: int = 0):
     lines, rows = [], []
     for i, d in enumerate(docs, page * PER_PAGE + 1):
         n = len(d["ids"]) if "ids" in d else d["last"] - d["first"] + 1
-        lines.append(f"{i}. {d['kind']} · {n} file(s) · 👁 {d.get('views', 0)}\n   {link_url(d['_id'])}")
+        extra = f"\n   ♾ {permanent_url(d['_id'])}" if permalink_on() else ""
+        lines.append(f"{i}. {d['kind']} · {n} file(s) · 👁 {d.get('views', 0)}\n   {link_url(d['_id'])}{extra}")
         rows.append([b(f"🗑 Delete #{i}", f"d:{d['_id']}:{page}")])
     if nav:
         rows.append(nav)

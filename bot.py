@@ -19,12 +19,12 @@ from aiohttp import web
 import config
 from admin import admin_router, announce_start, log_new_user
 from db import STATE, db, spawn
-from fsub import fsub_admin_router, fsub_router, missing_channels, send_prompt
-from linkcrypt import decode_payload
-from links import autodelete_loop, exists, links_router
+from plugins.fsub import fsub_admin_router, fsub_router, missing_channels, send_prompt
+from plugins.linkcrypt import decode_payload
+from plugins.links import autodelete_loop, exists, links_router
 from store_panel import store_router
 from ui import ADMIN_COMMANDS
-from verify import handle_token, proceed
+from plugins.verify import handle_token, proceed
 from verify_panel import verify_router
 from web import keepalive, make_app
 

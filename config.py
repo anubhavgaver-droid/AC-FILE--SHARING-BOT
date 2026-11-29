@@ -1,7 +1,7 @@
 import os
 
 # Bump this on every update: 1.1 -> 1.2 -> 1.3 ...
-VERSION = "2.2"
+VERSION = "2.3"
 
 # ---------- REQUIRED (Render > Environment) ----------
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
@@ -16,7 +16,7 @@ DB_NAME = os.getenv("DB_NAME", "monetag_bot")
 
 # Secret key for encrypting link payloads. Any long random text. Falls back to BOT_TOKEN if empty.
 # Keep it the same forever - changing it breaks all existing links.
-LINK_SECRET = os.getenv("LINK_SECRET", "Anubhavxxxbyaaaaaaaaacccccxxx")
+LINK_SECRET = os.getenv("LINK_SECRET", "")
 
 MAX_BATCH = int(os.getenv("MAX_BATCH", "5000"))   # max messages in one /batch range
 FSUB_MAX = 10   # max force-subscribe channels (hard limit)
@@ -41,6 +41,8 @@ DEFAULTS = {
     "restart_by": "",          # internal
     "protect_content": "0",    # 1 = users cannot forward/save delivered files
     "autodel_minutes": "0",    # delete delivered files after N minutes (0 = OFF)
+    "permalink_on": "0",       # ♾ permanent links (via your redirector page) ON/OFF
+    "permalink_url": "",       # redirector URL template with {payload} (empty = default)
     "start_sticker": "",       # sticker file_id shown on /start (set from the panel)
     "sticker_secs": "2",       # how long the start sticker stays (seconds)
     "verify_mode": "off",      # ONE active mode: monetag | shortener | off (add it from Settings)

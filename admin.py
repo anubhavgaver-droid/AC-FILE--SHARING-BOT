@@ -25,11 +25,12 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 import config
 from db import STATE, db, spawn
-from links import not_cmd
+from plugins.links import not_cmd
+from plugins.permalink import DEFAULT_TEMPLATE, normalize_template
 from meta import CHANNELS, HINTS, LABELS, NO_CUSTOM, NUMERIC, RANGES, TIMERS, fmt_value
 from pages import render_page
-from shortener import describe, parse_shortener
-from svcycle import local_time_str
+from plugins.shortener import describe, parse_shortener
+from plugins.svcycle import local_time_str
 from ui import (PER_PAGE, Form, admin_filter, b, clear_admin_commands, pager,
                 set_admin_commands)
 
@@ -103,6 +104,8 @@ def cancel_kb(page: str, target: str = None) -> InlineKeyboardMarkup:
 
 def display_value(k: str) -> str:
     v = db.get(k)
+    if k == "permalink_url":
+        return v or DEFAULT_TEMPLATE
     return describe(v) if k in ("sh1", "sh2") and v else v  # never show API keys
 
 
@@ -146,6 +149,11 @@ async def noop(c: CallbackQuery):
 @admin_router.callback_query(F.data.startswith("t:"))
 async def toggle(c: CallbackQuery):
     _, k, p = c.data.split(":")
+    if k == "permalink_on" and db.get(k) != "1" and not config.LINK_SECRET:
+        # the link key must NOT depend on BOT_TOKEN, otherwise a token change breaks every link
+        await c.answer("⚠️ First set LINK_SECRET in Render (any long text, keep it forever). "
+                       "Without it, changing BOT_TOKEN would break your links.", show_alert=True)
+        return
     await db.set(k, "0" if db.get(k) == "1" else "1")
     text, kb = view_for(p)
     await show(c, text, kb)
@@ -251,6 +259,13 @@ async def got_value(m: Message, state: FSMContext, bot: Bot):
                 v = ""
             elif not v.startswith(("http://", "https://")):
                 err = "❌ Send a link starting with http:// or https:// (or - to remove)."
+        elif k == "permalink_url":
+            if v == "-":
+                v = ""
+            else:
+                v = normalize_template(v)
+                if not v:
+                    err = "❌ Send a link starting with http:// or https://  (or - for the default)."
         elif k == "verify_tag" and v == "-":
             v = ""
         if err:
