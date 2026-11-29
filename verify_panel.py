@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 
 from db import STATE, db
 from meta import HINTS, LABELS
-from shortener import describe, shorten
+from plugins.shortener import describe, shorten
 from ui import Form, admin_filter, b, tick, timer_btn
 
 verify_router = Router()

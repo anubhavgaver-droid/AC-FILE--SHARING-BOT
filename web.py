@@ -14,7 +14,7 @@ from pymongo import ReturnDocument
 
 import config
 from db import STATE, db, spawn
-from links import deliver
+from plugins.links import deliver
 
 log = logging.getLogger("web")
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -140,6 +140,12 @@ async def api_verify(request):
     return web.json_response({"ok": True})
 
 
+async def bot_json(request):
+    """Used by the Vercel redirector page: always returns the CURRENT bot username."""
+    return web.json_response({"username": STATE["bot"], "version": config.VERSION},
+                             headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+
+
 async def health(request):
     return web.Response(text="ok")
 
@@ -161,7 +167,7 @@ async def keepalive():
 def make_app() -> web.Application:
     app = web.Application()
     app.add_routes([
-        web.get("/", index), web.get("/health", health),
+        web.get("/", index), web.get("/health", health), web.get("/bot.json", bot_json),
         web.post("/api/me", api_me), web.post("/api/reward", api_reward),
         web.post("/api/daily", api_daily),
         web.post("/api/vstart", api_vstart), web.post("/api/verify", api_verify),

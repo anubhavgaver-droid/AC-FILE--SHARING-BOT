@@ -3,7 +3,12 @@
 Telegram file store bot: gated links (genlink / batch / custom batch), force subscribe,
 Monetag ad verification, auto delete, protect content, multi-admin panel. MongoDB + Render.
 
-## Files
+## Folders
+- plugins/        feature modules: links, fsub, verify, shortener, svcycle, linkcrypt, permalink
+- redirector/     Vercel page for ♾ permanent links (see redirector/README.txt)
+- webapp/         Telegram mini app
+
+## Files (project root)
 - bot.py          entry point (`python bot.py`), home page, About / Features
 - config.py       settings + version
 - db.py           MongoDB: users, links, settings, admins, fsub, deletes
@@ -13,13 +18,7 @@ Monetag ad verification, auto delete, protect content, multi-admin panel. MongoD
 - meta.py         settings metadata (timers + quick-pick values, labels)
 - store_panel.py  page 3: File Store (channels, force sub, links, auto delete, sticker, protect)
 - ads_panel.py    page 2: Mini App & Rewards
-- links.py        /genlink /batch /custom_batch + delivery
-- linkcrypt.py    AES-256 encrypted base64 link payloads
-- verify.py       verification gate: Monetag ad OR shortener (1-2 steps)
-- svcycle.py      shortener cycle logic (steps, gap, 24h access, midnight reset)
-- shortener.py    URL shortener API helper
 - verify_panel.py page 1: Verification (Add / Change / Remove, Monetag or Shortener)
-- fsub.py         Force subscribe (max 10 channels, normal / request)
 - web.py          web server for Render + mini app API
 - webapp/index.html  mini app (verify screen + rewards)
 
@@ -27,7 +26,7 @@ Monetag ad verification, auto delete, protect content, multi-admin panel. MongoD
 BOT_TOKEN=
 OWNER_IDS=          (comma separated, full control; the older ADMIN_IDS also works)
 MONGO_URI=
-LINK_SECRET=        (any long random text; keep it forever - changing it breaks old links)
+LINK_SECRET=        (REQUIRED for permanent links: any long random text; keep it forever)
 DB_NAME=
 MONETAG_ZONE_ID=
 WEBAPP_URL=

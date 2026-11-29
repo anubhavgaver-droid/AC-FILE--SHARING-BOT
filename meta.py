@@ -36,6 +36,7 @@ LABELS = {
     "welcome": "Welcome text (HTML ok, use {name})",
     "sh1": "Shortener 1", "sh2": "Shortener 2 (optional, used for step 2/2)",
     "tut_monetag": "Monetag tutorial video link", "tut_shortener": "Shortener tutorial video link",
+    "permalink_url": "Redirector page URL (permanent links)",
 }
 
 HINTS = {
@@ -44,6 +45,8 @@ HINTS = {
            "or a full API URL containing <code>{url}</code>.\nSend <code>-</code> to remove.",
     "sh2": "\n\nSame format as Shortener 1. Leave empty to use Shortener 1 for both steps.\n"
            "Send <code>-</code> to remove.",
+    "permalink_url": "\n\nSend your redirector page link, e.g. <code>https://claude-anuu.vercel.app</code>\n"
+                     "or a full template containing <code>{payload}</code>.\nSend <code>-</code> for the default.",
     "tut_monetag": "\n\nSend the video link (https://…). Send <code>-</code> to remove.",
     "tut_shortener": "\n\nSend the video link (https://…). Send <code>-</code> to remove.",
 }
