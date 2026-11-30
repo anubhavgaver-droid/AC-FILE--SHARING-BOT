@@ -1,7 +1,7 @@
-"""Verification gate. Exactly one mode is active (Settings -> Verification):
+"""Verification gate (Settings -> Verification): ON/OFF switch + ONE type at a time:
     monetag   - mini-app ad (Monetag), access for `verify_minutes`
     shortener - 1 or 2 short-link steps (see svcycle.py)
-    off       - no verification
+When the switch is OFF the files are delivered directly.
 
 Flow on a file link:  force-sub -> proceed() (this file) -> delivery
 Shortener return:     shortener redirects to  t.me/<bot>?start=vf_<token>  -> handle_token()
@@ -39,7 +39,10 @@ async def proceed(bot: Bot, uid: int, payload: str):
     row = await db.users.find_one({"_id": uid}) or {}
     if row.get("banned"):
         return
-    mode = db.get("verify_mode") or "monetag"
+    if db.get("verify_enabled") != "1":  # verification switched OFF -> files go out directly
+        await deliver(bot, uid, payload)
+        return
+    mode = db.get("verify_mode")
     if mode == "shortener":
         await _shortener_gate(bot, uid, payload, row)
     elif mode == "monetag":

@@ -163,7 +163,7 @@ async def menu_view(page: int = 0):
     if nav:
         rows.append(nav)
     rows.append([b("➕ Add Channel", "fs:add")])
-    rows.append([b("⬅️ Back", "p3:home")])
+    rows.append([b("⬅️ Back", "a:home")])
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
