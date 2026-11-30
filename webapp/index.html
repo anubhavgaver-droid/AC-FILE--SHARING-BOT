@@ -3,91 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Coin Rewards</title>
+<title>Verification</title>
 {{VERIFY_TAG}}
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="{{SDK_URL}}" data-zone="{{ZONE_ID}}" data-sdk="show_{{ZONE_ID}}"></script>
 <style>
   :root{--bg:#0f1226;--card:#1a1e3d;--acc:#6c5ce7;--acc2:#00cec9;--txt:#f1f2f6;--mut:#9aa0c3}
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-  body{background:var(--bg);color:var(--txt);font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:18px;min-height:100vh}
-  .hi{font-size:15px;color:var(--mut)} .hi b{color:var(--txt)}
-  .bal{background:linear-gradient(135deg,var(--acc),var(--acc2));border-radius:22px;padding:26px 20px;margin:14px 0;text-align:center;box-shadow:0 10px 30px rgba(108,92,231,.35)}
-  .bal small{opacity:.85;font-size:13px;letter-spacing:.5px} .bal h1{font-size:46px;margin-top:6px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
-  .stat{background:var(--card);border-radius:16px;padding:14px;text-align:center}
-  .stat b{display:block;font-size:20px;margin-top:4px}
-  .stat span{font-size:12px;color:var(--mut)}
-  button{width:100%;border:0;border-radius:16px;padding:16px;font-size:16px;font-weight:600;color:#fff;margin-bottom:12px;cursor:pointer;transition:.15s}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;
+       display:flex;align-items:center;justify-content:center;padding:22px}
+  .card{background:var(--card);border-radius:24px;padding:34px 24px;width:100%;max-width:420px;text-align:center;
+        box-shadow:0 14px 40px rgba(0,0,0,.4)}
+  .ic{font-size:64px;margin-bottom:14px}
+  h2{font-size:22px;margin-bottom:10px} p{color:var(--mut);font-size:14px;line-height:1.6}
+  button{width:100%;border:0;border-radius:16px;padding:16px;font-size:16px;font-weight:600;color:#fff;margin-top:22px;
+         cursor:pointer;transition:.15s;background:linear-gradient(135deg,var(--acc),var(--acc2))}
   button:active{transform:scale(.97)} button:disabled{opacity:.5}
-  #ad{background:linear-gradient(135deg,#ff7675,#fd79a8)} #daily{background:var(--card);border:1px solid #2d3270}
-  #vbtn{background:linear-gradient(135deg,var(--acc),var(--acc2));margin-top:22px}
-  .how{background:var(--card);border-radius:16px;padding:14px;font-size:13px;color:var(--mut);line-height:1.6}
-  .how b{color:var(--txt)}
-  #vbox{display:none;text-align:center;padding-top:12vh}
-  #vbox .ic{font-size:64px;margin-bottom:14px} #vbox h2{font-size:22px;margin-bottom:10px}
-  #vbox p{color:var(--mut);font-size:14px;line-height:1.6}
-  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(100px);background:#222648;padding:12px 20px;border-radius:14px;font-size:14px;transition:.3s;max-width:90%;text-align:center}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(100px);background:#222648;padding:12px 20px;
+         border-radius:14px;font-size:14px;transition:.3s;max-width:90%;text-align:center}
   #toast.show{transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
-
-<!-- ===== FILE VERIFY SCREEN (opened from file link) ===== -->
-<div id="vbox">
-  <div class="ic">🔒</div>
-  <h2>Verification Required</h2>
-  <p id="vmsg">Tap the button below, complete the short ad and you will<br>receive your file in the bot chat.</p>
+<div class="card">
+  <div class="ic" id="ic">🔒</div>
+  <h2 id="title">Verification Required</h2>
+  <p id="msg">Tap the button below, watch the short ad and your file will arrive in the bot chat.</p>
   <button id="vbtn">✅ Click to Verify</button>
-</div>
-
-<!-- ===== REWARDS SCREEN (normal app open) ===== -->
-<div id="main">
-  <p class="hi">Hello, <b id="name">...</b> 👋</p>
-  <div class="bal"><small>YOUR BALANCE</small><h1>🪙 <span id="coins">0</span></h1></div>
-  <div class="grid">
-    <div class="stat"><span>Ads watched</span><b id="watched">0</b></div>
-    <div class="stat"><span>Reward / ad</span><b id="reward">0</b></div>
-  </div>
-  <button id="ad">▶️ Watch Ad &amp; Earn</button>
-  <button id="daily">🎁 Claim Daily Bonus</button>
-  <div class="how"><b>How it works</b><br>1. Tap “Watch Ad” and view a short ad.<br>2. Coins are added to your balance instantly.<br>3. Come back every day for the daily bonus.</div>
 </div>
 <div id="toast"></div>
 
 <script>
 const tg = window.Telegram.WebApp; tg.ready(); tg.expand();
-const ZONE = "{{ZONE_ID}}", INAPP = {{INAPP}};
-const VCODE = new URLSearchParams(location.search).get("verify");
-const $ = id => document.getElementById(id);
+const ZONE = "{{ZONE_ID}}";
+const CODE = new URLSearchParams(location.search).get("verify");
 const initData = tg.initData || "";
+const $ = id => document.getElementById(id);
 
 function toast(t){ const el=$("toast"); el.textContent=t; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),2600); }
-function render(d){ $("name").textContent=d.name; $("coins").textContent=d.coins; $("watched").textContent=d.ads_watched; $("reward").textContent="+"+d.reward; }
 function adFn(){ return window["show_"+ZONE]; }
 
 async function api(path, extra){
   try{
     const r = await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({initData}, extra||{}))});
     if(!r.ok) throw new Error(r.status); return await r.json();
-  }catch(e){ return {ok:false,error:"Open this app from Telegram."}; }
+  }catch(e){ return {ok:false,error:"Open this page from Telegram."}; }
 }
 
-if(VCODE){
-  /* ---------- FILE VERIFY MODE: no coins, no rewards, just the ad ---------- */
-  $("main").style.display = "none";
-  $("vbox").style.display = "block";
+if(!CODE){
+  /* opened without a file link (e.g. from the menu) */
+  $("ic").textContent = "📁"; $("title").textContent = "Open a file link";
+  $("msg").textContent = "Open a file link in the bot to get your files."; $("vbtn").style.display = "none";
+}else{
   $("vbtn").onclick = async () => {
     const fn = adFn();
     if(!ZONE || typeof fn !== "function"){ toast("Ads not configured yet."); return; }
     $("vbtn").disabled = true;
     try{
       await api("/api/vstart");
-      await fn();                                   // plain ad run
-      const d = await api("/api/verify", {code: VCODE});
+      await fn();                                   // plain Monetag ad
+      const d = await api("/api/verify", {code: CODE});
       if(d.ok){
-        $("vmsg").innerHTML = "✅ Verified successfully!<br>Check the bot chat for your file.";
-        $("vbtn").style.display = "none";
+        $("ic").textContent = "✅"; $("title").textContent = "Verified successfully!";
+        $("msg").textContent = "Check the bot chat for your file."; $("vbtn").style.display = "none";
         setTimeout(()=>tg.close(), 1800);
         return;
       }
@@ -95,31 +73,6 @@ if(VCODE){
     }catch(e){ toast("No ad available, try again."); }
     $("vbtn").disabled = false;
   };
-} else {
-  /* ---------- REWARDS MODE (coins / daily bonus) ---------- */
-  $("ad").onclick = async () => {
-    const fn = adFn();
-    if(!ZONE || typeof fn !== "function"){ toast("Ads not configured yet."); return; }
-    $("ad").disabled = true;
-    try{
-      await fn();
-      const d = await api("/api/reward");
-      if(d.ok){ render(d); toast("🎉 +"+d.reward+" coins added!"); } else toast(d.error);
-    }catch(e){ toast("No ad available, try again later."); }
-    $("ad").disabled = false;
-  };
-  $("daily").onclick = async () => {
-    const d = await api("/api/daily");
-    if(d.ok){ render(d); toast("🎁 Daily bonus claimed!"); } else toast(d.error);
-  };
-  (async () => {
-    const d = await api("/api/me");
-    if(d.ok) render(d); else toast(d.error);
-    const fn = adFn();
-    if(INAPP && ZONE && typeof fn === "function"){
-      try{ fn({type:"inApp", inAppSettings:{frequency:2, capping:0.1, interval:30, timeout:5, everyPage:false}}); }catch(e){}
-    }
-  })();
 }
 </script>
 </body>
