@@ -1,12 +1,14 @@
-"""⚙️ Settings engine (owners + admins). The panel itself is built in pages.py.
+"""⚙️ Settings engine (owners + admins). The menu and screens are built in pages.py.
 
-Shared "settings engine" used by every page:
-  t:<key>:<page>              toggle ON/OFF   (✅ / ❌)
-  tm:<key>:<page>             timer menu with quick-pick buttons (+ ✏️ Custom)
-  tv:<key>:<page>:<value>     quick-pick chosen
-  s:<key>:<page>              type a text / number
-  c:<key>:<page>              pick a channel (forward a post or send ID)
-  k:<key>:<page>              send a sticker
+Shared engine used by every screen  (<screen> = a | w | vf | fl | lg | pm | st | gn):
+  t:<key>:<screen>              toggle ON/OFF   (✅ / ❌)
+  tm:<key>:<screen>             timer menu with quick-pick buttons (+ ✏️ Custom)
+  tv:<key>:<screen>:<value>     quick-pick chosen
+  s:<key>:<screen>              type a text / number
+  c:<key>:<screen>              pick a channel (forward a post or send ID)
+  k:<key>:<screen>              send a sticker
+  ph:<key>:<screen>             send a photo
+  rm:<key>:<screen>             remove (photo / sticker / channel)
 Also: admins (paged), stats, broadcast, ban, restart and the log-channel helpers.
 """
 import asyncio
@@ -15,7 +17,6 @@ import logging
 import os
 import re
 import sys
-import time
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
@@ -25,14 +26,16 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 import config
 from db import STATE, db, spawn
+from meta import (CHANNELS, CLEARABLE, HINTS, LABELS, NO_CUSTOM, NUMERIC, RANGES, TIMERS,
+                  fmt_value)
+from pages import hub_view, view_for
 from plugins.links import not_cmd
 from plugins.permalink import DEFAULT_TEMPLATE, normalize_template
-from meta import CHANNELS, HINTS, LABELS, NO_CUSTOM, NUMERIC, RANGES, TIMERS, fmt_value
-from pages import render_page
 from plugins.shortener import describe, parse_shortener
 from plugins.svcycle import local_time_str
 from ui import (PER_PAGE, Form, admin_filter, b, clear_admin_commands, pager,
                 set_admin_commands)
+from welcome import send_welcome
 
 log = logging.getLogger("admin")
 
@@ -87,10 +90,6 @@ class AdminForm(StatesGroup):
     add = State()
 
 
-def view_for(page: str):
-    return render_page(page)
-
-
 async def show(c: CallbackQuery, text: str, kb):
     try:
         await c.message.edit_text(text, reply_markup=kb)
@@ -98,8 +97,8 @@ async def show(c: CallbackQuery, text: str, kb):
         pass  # "message is not modified"
 
 
-def cancel_kb(page: str, target: str = None) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[b("❌ Cancel", target or f"{page}:home")]])
+def cancel_kb(screen: str, target: str = None) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[b("❌ Cancel", target or f"{screen}:home")]])
 
 
 def display_value(k: str) -> str:
@@ -116,32 +115,44 @@ def prompt_for(k: str) -> str:
     return f"✏️ Send new value for <b>{LABELS[k]}</b>"
 
 
-# ======================= pages / navigation =======================
+def toggle_block(k: str):
+    """Reasons why a switch can't be turned ON yet (None = fine)."""
+    if db.get(k) == "1":
+        return None  # turning OFF is always allowed
+    if k == "permalink_on" and not config.LINK_SECRET:
+        # the link key must NOT depend on BOT_TOKEN, otherwise a token change breaks every link
+        return ("⚠️ First set LINK_SECRET in Render (any long text, keep it forever). "
+                "Without it, changing BOT_TOKEN would break your links.")
+    if k == "verify_enabled":
+        mode = db.get("verify_mode")
+        if mode == "shortener" and not db.get("sh1"):
+            return "⚠️ Set Shortener 1 first (VERIFICATION → Shortener 1)."
+        if mode != "shortener" and not (db.get("zone_id") and config.WEBAPP_URL):
+            return "⚠️ Set the Monetag Zone ID first (VERIFICATION → Zone ID)."
+    return None
+
+
+# ======================= hub / navigation =======================
 @admin_router.message(Command("admin", "settings"))
 async def settings_cmd(m: Message, state: FSMContext):
     await state.clear()
-    text, kb = render_page("p1")
+    text, kb = hub_view()
     await m.answer(text, reply_markup=kb)
 
 
 @admin_router.callback_query(F.data == "a:home")
 async def settings_home(c: CallbackQuery, state: FSMContext):
     await state.clear()
-    text, kb = render_page("p1")
+    text, kb = hub_view()
     await show(c, text, kb)
     await c.answer()
 
 
-@admin_router.callback_query(F.data.regexp(r"^p[1-4]:home$"))
-async def open_page(c: CallbackQuery, state: FSMContext):
+@admin_router.callback_query(F.data.regexp(r"^(w|vf|fl|lg|pm|st|gn):home$"))
+async def open_screen(c: CallbackQuery, state: FSMContext):
     await state.clear()
-    text, kb = render_page(c.data.split(":")[0])
+    text, kb = view_for(c.data.split(":")[0])
     await show(c, text, kb)
-    await c.answer()
-
-
-@admin_router.callback_query(F.data == "noop")
-async def noop(c: CallbackQuery):
     await c.answer()
 
 
@@ -149,10 +160,9 @@ async def noop(c: CallbackQuery):
 @admin_router.callback_query(F.data.startswith("t:"))
 async def toggle(c: CallbackQuery):
     _, k, p = c.data.split(":")
-    if k == "permalink_on" and db.get(k) != "1" and not config.LINK_SECRET:
-        # the link key must NOT depend on BOT_TOKEN, otherwise a token change breaks every link
-        await c.answer("⚠️ First set LINK_SECRET in Render (any long text, keep it forever). "
-                       "Without it, changing BOT_TOKEN would break your links.", show_alert=True)
+    reason = toggle_block(k)
+    if reason:
+        await c.answer(reason, show_alert=True)
         return
     await db.set(k, "0" if db.get(k) == "1" else "1")
     text, kb = view_for(p)
@@ -227,15 +237,49 @@ async def ask_sticker(c: CallbackQuery, state: FSMContext):
         c,
         f"🎞 <b>Start Sticker</b> · {cur}\n\nSend a sticker (animated, video or loading sticker). It plays for "
         f"<b>{db.geti('sticker_secs', 2)}s</b> when someone presses /start (also via deep links), "
-        "then it is deleted and the home page appears.\n\nSend <code>-</code> to remove.",
+        "then it is deleted and the welcome message appears.\n\nSend <code>-</code> to remove.",
         cancel_kb(p))
     await c.answer()
+
+
+@admin_router.callback_query(F.data.startswith("ph:"))
+async def ask_photo(c: CallbackQuery, state: FSMContext):
+    _, k, p = c.data.split(":")
+    await state.set_state(Form.value)
+    await state.update_data(kind="photo", key=k, back=p)
+    cur = "✅ set" if db.get(k) else "not set"
+    await show(
+        c,
+        f"🖼 <b>Welcome Photo</b> · {cur}\n\nSend the photo (as a <b>photo</b>, not as a file). "
+        "It is shown with the welcome text as its caption.\n"
+        "Turn on <b>🌫 Blur Mode</b> to hide it behind a blur until the user taps it.\n\n"
+        "Send <code>-</code> to remove.",
+        cancel_kb(p))
+    await c.answer()
+
+
+@admin_router.callback_query(F.data.startswith("rm:"))
+async def clear_setting(c: CallbackQuery):
+    _, k, p = c.data.split(":")
+    if k not in CLEARABLE:
+        await c.answer()
+        return
+    await db.set(k, "")
+    text, kb = view_for(p)
+    await show(c, text, kb)
+    await c.answer("Removed ✅")
+
+
+@admin_router.callback_query(F.data == "w:preview")
+async def welcome_preview(c: CallbackQuery, bot: Bot):
+    await c.answer("Preview sent ⬇️")
+    await send_welcome(bot, c.message.chat.id, c.from_user.id, c.from_user.first_name)
 
 
 @admin_router.message(Form.value, not_cmd)
 async def got_value(m: Message, state: FSMContext, bot: Bot):
     d = await state.get_data()
-    kind, back = d.get("kind"), d.get("back", "p1")
+    kind, back = d.get("kind"), d.get("back", "a")
     await state.clear()
 
     if kind == "set":
@@ -244,8 +288,7 @@ async def got_value(m: Message, state: FSMContext, bot: Bot):
             lo, hi = RANGES.get(k, (0, 10 ** 9))
             if not (v.isdigit() and lo <= int(v) <= hi):
                 text, kb = view_for(back)
-                msg = f"❌ Send a number between {lo} and {hi}." if k in RANGES else "❌ Numbers only."
-                await m.answer(msg + "\n\n" + text, reply_markup=kb)
+                await m.answer(f"❌ Send a number between {lo} and {hi}.\n\n" + text, reply_markup=kb)
                 return
         err = None
         if k in ("sh1", "sh2"):
@@ -268,6 +311,8 @@ async def got_value(m: Message, state: FSMContext, bot: Bot):
                     err = "❌ Send a link starting with http:// or https://  (or - for the default)."
         elif k == "verify_tag" and v == "-":
             v = ""
+        elif k == "welcome" and not v:
+            err = "❌ Send the welcome text."
         if err:
             text, kb = view_for(back)
             await m.answer(err + "\n\n" + text, reply_markup=kb)
@@ -278,12 +323,8 @@ async def got_value(m: Message, state: FSMContext, bot: Bot):
                 await m.delete()  # don't leave the API key lying in the chat
             except Exception:
                 pass
-        note = "✅ Saved."
-        if d.get("activate") and v:  # first-time setup from "➕ Add Verification"
-            await db.set("verify_mode", d["activate"])
-            note = "✅ Saved & verification activated."
         text, kb = view_for(back)
-        await m.answer(note + "\n\n" + text, reply_markup=kb)
+        await m.answer("✅ Saved.\n\n" + text, reply_markup=kb)
 
     elif kind == "chan":
         k, v = d["key"], (m.text or "").strip()
@@ -330,10 +371,23 @@ async def got_value(m: Message, state: FSMContext, bot: Bot):
         text, kb = view_for(back)
         await m.answer(note + "\n\n" + text, reply_markup=kb)
 
+    elif kind == "photo":
+        k = d["key"]
+        if m.photo:
+            await db.set(k, m.photo[-1].file_id)  # largest size
+            note = "✅ Photo saved."
+        elif (m.text or "").strip() == "-":
+            await db.set(k, "")
+            note = "✅ Photo removed."
+        else:
+            note = "❌ Please send a photo (not a file), or - to remove."
+        text, kb = view_for(back)
+        await m.answer(note + "\n\n" + text, reply_markup=kb)
+
     elif kind == "ban":
         t = (m.text or "").strip()
         u = await db.users.find_one({"_id": int(t)}) if t.isdigit() else None
-        text, kb = view_for("p4")
+        text, kb = view_for("gn")
         if not u:
             await m.answer("❌ User not found.\n\n" + text, reply_markup=kb)
             return
@@ -353,36 +407,37 @@ async def got_value(m: Message, state: FSMContext, bot: Bot):
             except Exception:
                 fail += 1
             await asyncio.sleep(0.05)
-        text, kb = view_for("p4")
+        text, kb = view_for("gn")
         await note.edit_text(f"✅ Broadcast done · Sent: {ok} · Failed: {fail}\n\n" + text, reply_markup=kb)
 
 
-# ======================= stats / broadcast / ban (page 4) =======================
+# ======================= stats / broadcast / ban (GENERAL) =======================
 @admin_router.callback_query(F.data == "a:stats")
 async def stats(c: CallbackQuery):
     s = await db.stats()
+    on = db.get("verify_enabled") == "1"
     t = (f"📊 <b>Stats</b>\n\n"
          f"👥 Users: <b>{s['users']}</b> (+{s['new24']} in 24h)\n"
          f"🔗 Links: <b>{s['links']}</b> · 📢 Force-sub: <b>{s['fsub']}</b>\n"
-         f"📺 Ads watched: <b>{s['ads']}</b> · 🪙 Coins: <b>{s['coins']}</b>\n"
+         f"🔐 Verification: {'ON' if on else 'OFF'}\n"
          f"🚫 Banned: <b>{s['banned']}</b> · 👥 Admins: <b>{len(db.admin_ids)}</b>")
-    await show(c, t, InlineKeyboardMarkup(inline_keyboard=[[b("🔄 Refresh", "a:stats"), b("⬅️ Back", "p4:home")]]))
+    await show(c, t, InlineKeyboardMarkup(inline_keyboard=[[b("🔄 Refresh", "a:stats"), b("⬅️ Back", "gn:home")]]))
     await c.answer()
 
 
 @admin_router.callback_query(F.data == "a:bc")
 async def ask_bc(c: CallbackQuery, state: FSMContext):
     await state.set_state(Form.value)
-    await state.update_data(kind="bc", back="p4")
-    await show(c, "📢 Send the message to broadcast (text / photo / anything).", cancel_kb("p4"))
+    await state.update_data(kind="bc", back="gn")
+    await show(c, "📢 Send the message to broadcast (text / photo / anything).", cancel_kb("gn"))
     await c.answer()
 
 
 @admin_router.callback_query(F.data == "a:ban")
 async def ask_ban(c: CallbackQuery, state: FSMContext):
     await state.set_state(Form.value)
-    await state.update_data(kind="ban", back="p4")
-    await show(c, "🚫 Send the user ID to ban / unban (toggle).", cancel_kb("p4"))
+    await state.update_data(kind="ban", back="gn")
+    await show(c, "🚫 Send the user ID to ban / unban (toggle).", cancel_kb("gn"))
     await c.answer()
 
 
@@ -390,7 +445,7 @@ async def ask_ban(c: CallbackQuery, state: FSMContext):
 @admin_router.callback_query(F.data == "a:restart")
 async def restart_ask(c: CallbackQuery):
     await show(c, "🔄 Restart the bot now?", InlineKeyboardMarkup(inline_keyboard=[
-        [b("✅ Yes, restart", "a:restart_yes"), b("❌ No", "p4:home")]]))
+        [b("✅ Yes, restart", "a:restart_yes"), b("❌ No", "gn:home")]]))
     await c.answer()
 
 
@@ -431,7 +486,7 @@ async def admins_view(page: int = 0):
     if nav:
         rows.append(nav)
     rows.append([b("➕ Add Admin", "ad:add")])
-    rows.append([b("⬅️ Back", "p4:home")])
+    rows.append([b("⬅️ Back", "gn:home")])
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -458,7 +513,7 @@ async def admin_add_ask(c: CallbackQuery, state: FSMContext):
     await state.set_state(AdminForm.add)
     await show(c, "➕ <b>Add admin</b>\n\nSend the user's <b>numeric ID</b> "
                   "(or forward a message from them).\nThe user should have started the bot.",
-               cancel_kb("p4", "ad:menu"))
+               cancel_kb("gn", "ad:menu"))
     await c.answer()
 
 

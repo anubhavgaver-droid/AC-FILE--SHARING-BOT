@@ -1,19 +1,16 @@
 """Entry point:  python bot.py"""
 import asyncio
-import html
 import logging
 import platform
-import time
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram import __version__ as AIOGRAM_VERSION
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.filters import CommandObject, CommandStart
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (BotCommand, BotCommandScopeChat, CallbackQuery, InlineKeyboardButton,
-                           InlineKeyboardMarkup, MenuButtonDefault, MenuButtonWebApp,
-                           Message, WebAppInfo)
+                           InlineKeyboardMarkup, MenuButtonDefault, Message)
 from aiohttp import web
 
 import config
@@ -22,39 +19,17 @@ from db import STATE, db, spawn
 from plugins.fsub import fsub_admin_router, fsub_router, missing_channels, send_prompt
 from plugins.linkcrypt import decode_payload
 from plugins.links import autodelete_loop, exists, links_router
+from plugins.verify import handle_token, proceed
 from store_panel import store_router
 from ui import ADMIN_COMMANDS
-from plugins.verify import handle_token, proceed
 from verify_panel import verify_router
 from web import keepalive, make_app
+from welcome import edit_screen, home_kb, send_welcome, welcome_text
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("bot")
 
 user_router = Router()
-
-
-def app_kb():
-    """'Open App' button only when the rewards mini app is switched ON."""
-    if not config.WEBAPP_URL or db.get("ads_enabled") != "1":
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🚀 Open App", web_app=WebAppInfo(url=config.WEBAPP_URL))]])
-
-
-def welcome_text(first_name):
-    return db.get("welcome").replace("{name}", html.escape(first_name or "User"))
-
-
-def home_kb(uid=0):
-    rows = [[InlineKeyboardButton(text="ℹ️ About", callback_data="u:about"),
-             InlineKeyboardButton(text="✨ Features", callback_data="u:features")]]
-    if db.is_admin(uid):  # only owners / admins see this
-        rows.append([InlineKeyboardButton(text="⚙️ Settings", callback_data="a:home")])
-    if config.WEBAPP_URL and db.get("ads_enabled") == "1":
-        rows.append([InlineKeyboardButton(text="🚀 Open App", web_app=WebAppInfo(url=config.WEBAPP_URL))])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 BACK_KB = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ Back", callback_data="u:home")]])
 
@@ -84,19 +59,19 @@ FEATURES_TEXT = (
 
 @user_router.callback_query(F.data == "u:home")
 async def cb_home(c: CallbackQuery):
-    await c.message.edit_text(welcome_text(c.from_user.first_name), reply_markup=home_kb(c.from_user.id))
+    await edit_screen(c, welcome_text(c.from_user.id, c.from_user.first_name), home_kb(c.from_user.id))
     await c.answer()
 
 
 @user_router.callback_query(F.data == "u:about")
 async def cb_about(c: CallbackQuery):
-    await c.message.edit_text(about_text(), reply_markup=BACK_KB)
+    await edit_screen(c, about_text(), BACK_KB)
     await c.answer()
 
 
 @user_router.callback_query(F.data == "u:features")
 async def cb_features(c: CallbackQuery):
-    await c.message.edit_text(FEATURES_TEXT, reply_markup=BACK_KB)
+    await edit_screen(c, FEATURES_TEXT, BACK_KB)
     await c.answer()
 
 
@@ -143,17 +118,11 @@ async def start(m: Message, command: CommandObject, bot: Bot):
         if missing:  # force subscribe
             await send_prompt(bot, m.chat.id, missing, arg)
             return
-        await proceed(bot, m.from_user.id, arg)  # ad verification -> delivery
+        await proceed(bot, m.from_user.id, arg)  # verification (if ON) -> delivery
         return
 
     await st
-    await m.answer(welcome_text(m.from_user.first_name), reply_markup=home_kb(m.from_user.id))
-
-
-@user_router.message(Command("app"))
-async def app_cmd(m: Message):
-    kb = app_kb()
-    await m.answer("Tap below 👇" if kb else "App is not available right now.", reply_markup=kb)
+    await send_welcome(bot, m.chat.id, m.from_user.id, m.from_user.first_name)  # text + optional photo / blur
 
 
 async def setup_commands(bot: Bot):
@@ -164,11 +133,7 @@ async def setup_commands(bot: Bot):
                 await bot.set_my_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=aid))
             except Exception:
                 pass  # admin hasn't started the bot yet
-        if config.WEBAPP_URL and db.get("ads_enabled") == "1":
-            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(
-                text="Open App", web_app=WebAppInfo(url=config.WEBAPP_URL)))
-        else:
-            await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
+        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     except Exception as e:
         log.warning("setup_commands: %s", e)
 
@@ -188,7 +153,7 @@ async def main():
 
     bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
-    # order matters: admin panel first, then link commands, then normal users
+    # order matters: admin settings first, then link commands, then normal users
     dp.include_router(admin_router)
     dp.include_router(store_router)
     dp.include_router(verify_router)

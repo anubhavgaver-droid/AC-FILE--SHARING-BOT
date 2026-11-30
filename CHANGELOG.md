@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.4 - BOT SETTINGS menu, welcome photo + blur, verification ON/OFF, rewards removed
+- Settings is now a menu of big full-width buttons (like the reference): 🖼 WELCOME · 🔐 VERIFICATION · 📁 FILES · 📢 FORCE-SUB · 📜 LOG CHANNEL · ♾ PERMANENT LINK · 🎞 START STICKER · 🛠 GENERAL
+- Rewards / coins / daily bonus / in-app ads removed completely - the mini app is only for Monetag verification
+- 🔐 VERIFICATION: one ✅ ON / ❌ OFF switch that works for BOTH types + choose Monetag Ad or Shortener (only one type is used)
+- Switch can't be turned ON before Zone ID (Monetag) or Shortener 1 is set
+- 🖼 WELCOME: text + photo + 🌫 Blur Mode (photo hidden behind a blur until the user taps it), placeholders {name} {mention} {id}, 👁 Preview
+- Upgrading keeps your current verification running (old mode becomes switch ON; old 'off' becomes switch OFF)
+- web.py: reward endpoints removed (kept: verify, /bot.json, /health)
+
 ## v2.3 - permanent links + plugins folder
 - ♾ Permanent links (Settings -> File Store): ON/OFF toggle + 🌐 Redirector URL. When a link is created the bot shows BOTH the bot link and the permanent link, each with its own Share button (same in the Links list)
 - Permanent link = your Vercel redirector page; it asks the bot (/bot.json) for the CURRENT bot username, so after a ban just change BOT_TOKEN on Render and all permanent links open the new bot

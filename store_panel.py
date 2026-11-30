@@ -1,37 +1,68 @@
-"""📁 Page 3 of the Settings panel: File Store.
-DB / log channel, force sub, links (paginated), auto delete, start sticker, welcome text,
-and Protect Content at the bottom."""
+"""File-store screens of the Settings menu:
+   📁 FILES  ·  📜 LOG CHANNEL  ·  ♾ PERMANENT LINK  ·  🎞 START STICKER  (+ the paged links list)
+Each *_screen() returns (text, rows); the BACK row is added by pages.render_screen()."""
 from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 
 import config
 from db import db
 from plugins.linkcrypt import link_url
-from plugins.permalink import enabled as permalink_on, permanent_url
+from plugins.permalink import DEFAULT_TEMPLATE, enabled as permalink_on, permanent_url
 from ui import PER_PAGE, admin_filter, b, pager, tick, timer_btn
 
 store_router = Router()
 store_router.callback_query.filter(admin_filter)
 
 
-def store_page():
-    """Returns (text, rows) - navigation is added by pages.render_page()."""
+def files_screen():
     protect = db.get("protect_content") == "1"
-    text = ("📁 <b>File Store</b>\n\n"
+    text = ("📁 <b>FILES</b>\n\n"
             f"🗄 DB channel: <code>{db.get('db_channel') or 'not set'}</code>\n"
-            f"📜 Log channel: <code>{db.get('log_channel') or 'not set'}</code>\n"
-            f"📢 Force sub: <b>{db.fsub_n}</b>/{config.FSUB_MAX} channels\n"
-            f"♾ Permanent link: {'ON ✅' if permalink_on() else 'OFF ❌'}\n\n"
+            f"🛡 Protect content: {'ON ✅' if protect else 'OFF ❌'}\n\n"
             "Commands: /genlink · /batch · /custom_batch")
     rows = [
-        [b(tick("DB Channel", db.get("db_channel")), "c:db_channel:p3"),
-         b(tick("Log Channel", db.get("log_channel")), "c:log_channel:p3")],
-        [b(f"📢 Force Sub ({db.fsub_n}/{config.FSUB_MAX})", "fs:menu"), b("🔗 Links", "lk:0")],
-        [b(tick("Permanent Link", permalink_on()), "t:permalink_on:p3"), b("🌐 Redirector", "s:permalink_url:p3")],
-        [timer_btn("autodel_minutes", "p3", on=db.geti("autodel_minutes", 0) > 0)],
-        [b(tick("Start Sticker", db.get("start_sticker")), "k:start_sticker:p3"), timer_btn("sticker_secs", "p3")],
-        [b("📝 Welcome Text", "s:welcome:p3")],
-        [b(tick("Protect Content", protect), "t:protect_content:p3")],  # kept at the bottom
+        [b(tick("DB Channel", db.get("db_channel")), "c:db_channel:fl"), b("🔗 Links", "lk:0")],
+        [timer_btn("autodel_minutes", "fl", on=db.geti("autodel_minutes", 0) > 0)],
+        [b(tick("Protect Content", protect), "t:protect_content:fl")],
+    ]
+    return text, rows
+
+
+def log_screen():
+    ch = db.get("log_channel")
+    text = ("📜 <b>LOG CHANNEL</b>\n\n"
+            f"Channel: <code>{ch or 'not set'}</code>\n\n"
+            "The bot posts here:\n• <code>#new_user</code> — profile of every new user\n"
+            "• <code>#restart</code> — every deploy / restart\n• <code>#admin_added</code> / <code>#admin_removed</code>\n\n"
+            "Optional. The bot must be admin in the channel.")
+    rows = [[b(tick("Log Channel", ch), "c:log_channel:lg"), b("🗑 Remove", "rm:log_channel:lg")]]
+    return text, rows
+
+
+def perm_screen():
+    on = permalink_on()
+    warn = "" if config.LINK_SECRET else ("\n⚠️ <b>LINK_SECRET</b> is not set on Render — set it first "
+                                          "(any long text, never change it), otherwise this can't be switched ON.")
+    text = ("♾ <b>PERMANENT LINK</b>\n\n"
+            f"Status: {'ON ✅' if on else 'OFF ❌'}\n"
+            f"Redirector: <code>{db.get('permalink_url') or DEFAULT_TEMPLATE}</code>\n\n"
+            "Every new link is shown twice: the bot link and a permanent link through your redirector page. "
+            "If the bot is banned, change BOT_TOKEN on Render and all permanent links open the new bot."
+            f"{warn}")
+    rows = [[b(tick("Permanent Link", on), "t:permalink_on:pm"), b("🌐 Redirector", "s:permalink_url:pm")]]
+    return text, rows
+
+
+def sticker_screen():
+    st = db.get("start_sticker")
+    text = ("🎞 <b>START STICKER</b>\n\n"
+            f"Sticker: {'✅ set' if st else '❌ not set'}\n"
+            f"Time: <b>{db.geti('sticker_secs', 2)}s</b>\n\n"
+            "Plays for a few seconds on /start (also via file links), then it is deleted "
+            "and the welcome message appears.")
+    rows = [
+        [b(tick("Start Sticker", st), "k:start_sticker:st"), b("🗑 Remove", "rm:start_sticker:st")],
+        [timer_btn("sticker_secs", "st")],
     ]
     return text, rows
 
@@ -41,7 +72,7 @@ async def links_view(page: int = 0):
     total = await db.links.count_documents({})
     if not total:
         return ("🔗 <b>Links</b>\n\nNo links yet. Use /genlink, /batch or /custom_batch.",
-                InlineKeyboardMarkup(inline_keyboard=[[b("⬅️ Back", "p3:home")]]))
+                InlineKeyboardMarkup(inline_keyboard=[[b("⬅️ Back", "fl:home")]]))
     page, nav = pager("lk", page, total)
     docs = await db.links.find().sort("created", -1).skip(page * PER_PAGE).limit(PER_PAGE).to_list(PER_PAGE)
     lines, rows = [], []
@@ -52,7 +83,7 @@ async def links_view(page: int = 0):
         rows.append([b(f"🗑 Delete #{i}", f"d:{d['_id']}:{page}")])
     if nav:
         rows.append(nav)
-    rows.append([b("⬅️ Back", "p3:home")])
+    rows.append([b("⬅️ Back", "fl:home")])
     return (f"🔗 <b>Links</b> · {total} total (tap 🗑 to delete)\n\n" + "\n".join(lines),
             InlineKeyboardMarkup(inline_keyboard=rows))
 

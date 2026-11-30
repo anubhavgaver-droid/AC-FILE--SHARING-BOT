@@ -1,4 +1,4 @@
-"""Web server (Render needs a port): serves the mini app + its API."""
+"""Web server (Render needs a port): Monetag verification mini app + /bot.json (for the redirector) + /health."""
 import asyncio
 import hashlib
 import hmac
@@ -10,7 +10,6 @@ from urllib.parse import parse_qsl
 
 import aiohttp
 from aiohttp import web
-from pymongo import ReturnDocument
 
 import config
 from db import STATE, db, spawn
@@ -52,59 +51,14 @@ async def auth(request):
     return row
 
 
-def me_payload(row):
-    return {
-        "ok": True, "bot": STATE["bot"], "name": row["name"], "coins": row["coins"],
-        "ads_watched": row["ads_watched"],
-        "reward": db.geti("reward", 5), "daily": db.geti("daily_bonus", 50),
-        "cooldown": db.geti("cooldown", 30),
-        "ads_enabled": db.get("ads_enabled") == "1" and bool(db.get("zone_id")),
-    }
-
-
-# ======================= pages / api =======================
+# ======================= mini app (Monetag verification) =======================
 async def index(request):
     with open(os.path.join(BASE, "webapp", "index.html"), encoding="utf-8") as f:
         page = f.read()
     page = (page.replace("{{ZONE_ID}}", db.get("zone_id"))
                 .replace("{{SDK_URL}}", db.get("sdk_url"))
-                .replace("{{VERIFY_TAG}}", db.get("verify_tag"))
-                .replace("{{INAPP}}", "true" if db.get("inapp_enabled") == "1" else "false"))
+                .replace("{{VERIFY_TAG}}", db.get("verify_tag")))
     return web.Response(text=page, content_type="text/html")
-
-
-async def api_me(request):
-    return web.json_response(me_payload(await auth(request)))
-
-
-async def api_reward(request):
-    row = await auth(request)
-    if db.get("ads_enabled") != "1":
-        return web.json_response({"ok": False, "error": "Rewards are disabled right now."})
-    now, cd = int(time.time()), db.geti("cooldown", 30)
-    new = await db.users.find_one_and_update(
-        {"_id": row["_id"], "last_ad": {"$lte": now - cd}},
-        {"$inc": {"coins": db.geti("reward", 5), "ads_watched": 1}, "$set": {"last_ad": now}},
-        return_document=ReturnDocument.AFTER)
-    if not new:
-        left = max(1, cd - (now - row["last_ad"]))
-        return web.json_response({"ok": False, "error": f"Please wait {left}s."})
-    return web.json_response(me_payload(new))
-
-
-async def api_daily(request):
-    row = await auth(request)
-    if db.get("ads_enabled") != "1":
-        return web.json_response({"ok": False, "error": "Rewards are disabled right now."})
-    now = int(time.time())
-    new = await db.users.find_one_and_update(
-        {"_id": row["_id"], "last_daily": {"$lte": now - 86400}},
-        {"$inc": {"coins": db.geti("daily_bonus", 50)}, "$set": {"last_daily": now}},
-        return_document=ReturnDocument.AFTER)
-    if not new:
-        left = 86400 - (now - row["last_daily"])
-        return web.json_response({"ok": False, "error": f"Come back in {left // 3600}h {(left % 3600) // 60}m."})
-    return web.json_response(me_payload(new))
 
 
 async def api_vstart(request):
@@ -140,6 +94,7 @@ async def api_verify(request):
     return web.json_response({"ok": True})
 
 
+# ======================= misc =======================
 async def bot_json(request):
     """Used by the Vercel redirector page: always returns the CURRENT bot username."""
     return web.json_response({"username": STATE["bot"], "version": config.VERSION},
@@ -168,8 +123,6 @@ def make_app() -> web.Application:
     app = web.Application()
     app.add_routes([
         web.get("/", index), web.get("/health", health), web.get("/bot.json", bot_json),
-        web.post("/api/me", api_me), web.post("/api/reward", api_reward),
-        web.post("/api/daily", api_daily),
         web.post("/api/vstart", api_vstart), web.post("/api/verify", api_verify),
     ])
     return app

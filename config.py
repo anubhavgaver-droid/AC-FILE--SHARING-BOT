@@ -1,7 +1,7 @@
 import os
 
 # Bump this on every update: 1.1 -> 1.2 -> 1.3 ...
-VERSION = "2.3"
+VERSION = "2.4"
 
 # ---------- REQUIRED (Render > Environment) ----------
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
@@ -29,13 +29,8 @@ WEBAPP_URL = os.getenv("WEBAPP_URL") or os.getenv("RENDER_EXTERNAL_URL", "")
 
 # ---------- DEFAULTS (later change from the /admin panel) ----------
 DEFAULTS = {
-    "ads_enabled": "0",        # rewards/coins mini app ON/OFF (turn ON when you add games etc.)
-    "inapp_enabled": "1",      # in-app interstitial ON/OFF
     "zone_id": os.getenv("MONETAG_ZONE_ID", ""),   # Monetag dashboard > your Mini App > zone ID
     "sdk_url": "//libtl.com/sdk.js",               # copy exact SDK URL from Monetag dashboard
-    "reward": "5",             # coins per ad
-    "cooldown": "30",          # seconds between ads per user
-    "daily_bonus": "50",       # coins per day
     "db_channel": "",          # channel id where files are stored (set from /admin)
     "log_channel": "",         # channel id for #new_user / #restart logs (set from /admin)
     "restart_by": "",          # internal
@@ -45,7 +40,8 @@ DEFAULTS = {
     "permalink_url": "",       # redirector URL template with {payload} (empty = default)
     "start_sticker": "",       # sticker file_id shown on /start (set from the panel)
     "sticker_secs": "2",       # how long the start sticker stays (seconds)
-    "verify_mode": "off",      # ONE active mode: monetag | shortener | off (add it from Settings)
+    "verify_enabled": "0",     # verification ON/OFF (works for both types)
+    "verify_mode": "monetag",  # which type is used: monetag | shortener (only one at a time)
     "sv_steps": "2",           # shortener steps: 1 or 2
     "sv_gap_min": "60",        # access (minutes) after step 1/2, before 2/2 is asked
     "sv_access_hours": "24",   # free access (hours) after the final step
@@ -54,6 +50,8 @@ DEFAULTS = {
     "tut_monetag": "", "tut_shortener": "",  # tutorial video links
     "verify_minutes": "30",    # after one ad, file access stays unlocked this long
     "verify_tag": "",          # Monetag verification meta tag (if asked)
+    "welcome_photo": "",       # file_id of the welcome photo (set from Settings -> Welcome)
+    "welcome_blur": "0",       # 1 = photo is blurred (spoiler) until the user taps it
     "welcome": "👋 Hello <b>{name}</b>!\n\nI'm a <b>File Store Bot</b> — I keep files safe and share them through special links.\n\nOpen a file link to get your files.",
 }
 

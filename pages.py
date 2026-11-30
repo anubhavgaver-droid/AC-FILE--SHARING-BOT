@@ -1,20 +1,26 @@
-"""ONE Settings panel with pages (Back / Next):
-   1/4 🔐 Verification   2/4 🎮 Mini App & Rewards   3/4 📁 File Store   4/4 🛠 Manage
-Each page module returns (text, rows); the navigation row is added here.
+"""⚙️ BOT SETTINGS - a menu of big full-width buttons (one per row), each opening its own screen.
+
+   🖼 WELCOME · 🔐 VERIFICATION · 📁 FILES · 📢 FORCE-SUB · 📜 LOG CHANNEL ·
+   ♾ PERMANENT LINK · 🎞 START STICKER · 🛠 GENERAL
+
+Screen codes (used in callback data  t:<key>:<screen>, s:<key>:<screen> ...  and  <screen>:home):
+   w = welcome   vf = verification   fl = files   lg = log channel
+   pm = permanent link   st = start sticker   gn = general      a = this hub
 """
 from aiogram.types import InlineKeyboardMarkup
 
 import config
-from ads_panel import ads_page
 from db import db
-from store_panel import store_page
+from store_panel import files_screen, log_screen, perm_screen, sticker_screen
+from plugins.permalink import enabled as permalink_on
 from ui import b
-from verify_panel import verify_page
+from verify_panel import MODE_NAMES, current_mode, verify_screen
+from welcome import welcome_screen
 
 
-def manage_page():
+def general_screen():
     n = len(db.admin_ids)
-    text = f"🛠 <b>Manage</b>\n\n👥 Owners & admins: <b>{n}</b>\n🤖 Version: <code>v{config.VERSION}</code>"
+    text = (f"🛠 <b>GENERAL</b>\n\n👥 Owners & admins: <b>{n}</b>\n🤖 Version: <code>v{config.VERSION}</code>")
     rows = [
         [b(f"👥 Admins ({n})", "ad:menu"), b("📊 Stats", "a:stats")],
         [b("📢 Broadcast", "a:bc"), b("🚫 Ban / Unban", "a:ban")],
@@ -23,17 +29,38 @@ def manage_page():
     return text, rows
 
 
-PAGES = [("p1", verify_page), ("p2", ads_page), ("p3", store_page), ("p4", manage_page)]
-CODES = [code for code, _ in PAGES]
+SCREENS = {
+    "w": welcome_screen, "vf": verify_screen, "fl": files_screen, "lg": log_screen,
+    "pm": perm_screen, "st": sticker_screen, "gn": general_screen,
+}
 
 
-def render_page(code: str):
-    """Returns (text, InlineKeyboardMarkup) for page p1..p4 with the Back / n/N / Next row."""
-    if code not in CODES:
-        code = "p1"
-    i = CODES.index(code)
-    text, rows = PAGES[i][1]()
-    left = b("🏠 Home", "u:home") if i == 0 else b("⬅️ Back", f"{CODES[i - 1]}:home")
-    right = b("🏠 Home", "u:home") if i == len(CODES) - 1 else b("Next ➡️", f"{CODES[i + 1]}:home")
-    rows = rows + [[left, b(f"{i + 1}/{len(CODES)}", "noop"), right]]
-    return f"⚙️ <b>Settings</b> · v{config.VERSION}\n\n{text}", InlineKeyboardMarkup(inline_keyboard=rows)
+def hub_view():
+    on = db.get("verify_enabled") == "1"
+    text = (f"⚙️ <b>BOT SETTINGS</b> · v{config.VERSION}\n\n"
+            f"🔐 Verification: {'✅ ON · ' + MODE_NAMES[current_mode()] if on else '❌ OFF'}\n"
+            f"♾ Permanent link: {'✅ ON' if permalink_on() else '❌ OFF'}\n"
+            f"📢 Force-sub: {db.fsub_n}/{config.FSUB_MAX} channels")
+    rows = [
+        [b("🖼 WELCOME", "w:home")],
+        [b("🔐 VERIFICATION", "vf:home")],
+        [b("📁 FILES", "fl:home")],
+        [b("📢 FORCE-SUB", "fs:menu")],
+        [b("📜 LOG CHANNEL", "lg:home")],
+        [b("♾ PERMANENT LINK", "pm:home")],
+        [b("🎞 START STICKER", "st:home")],
+        [b("🛠 GENERAL", "gn:home")],
+        [b("⬅️ BACK", "u:home")],
+    ]
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def render_screen(code: str):
+    """(text, keyboard) of one screen, with a BACK button to the hub."""
+    text, rows = SCREENS[code]()
+    return text, InlineKeyboardMarkup(inline_keyboard=rows + [[b("⬅️ BACK", "a:home")]])
+
+
+def view_for(code: str):
+    """Hub for 'a', otherwise the screen with that code."""
+    return hub_view() if code not in SCREENS else render_screen(code)

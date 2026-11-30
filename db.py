@@ -27,6 +27,16 @@ def spawn(coro):
     return t
 
 
+def verify_migration(old_mode, had_enabled):
+    """One-time upgrade from <= v2.3 (mode monetag | shortener | off, no separate ON/OFF switch).
+    Returns (mode, enabled) to store, or None when there is nothing to do."""
+    if had_enabled or old_mode is None:
+        return None
+    if old_mode == "off":
+        return "monetag", "0"
+    return old_mode, "1"
+
+
 class DB:
     def __init__(self):
         self.client = None
@@ -49,6 +59,9 @@ class DB:
         await self.fsub_req.create_index("chat")
         await self.vtokens.create_index("exp", expireAfterSeconds=0)  # tokens clean themselves up
         self.fsub_n = await self.fsub.count_documents({})
+        # remember what an older version stored (used for the one-time verification upgrade below)
+        mode_doc = await self.settings.find_one({"_id": "verify_mode"})
+        had_enabled = await self.settings.find_one({"_id": "verify_enabled"}) is not None
         for k, v in config.DEFAULTS.items():
             await self.settings.update_one({"_id": k}, {"$setOnInsert": {"v": str(v)}}, upsert=True)
         async for s in self.settings.find():
@@ -58,10 +71,10 @@ class DB:
         # upgrade old default welcome text (custom texts stay untouched)
         if self.cache.get("welcome") in config.OLD_WELCOMES:
             await self.set("welcome", config.DEFAULTS["welcome"])
-        # v2.0: old on/off switch -> verification mode (monetag | shortener | off)
-        if self.cache.get("verify_enabled") == "0":
-            await self.set("verify_mode", "off")
-            await self.set("verify_enabled", "1")
+        mig = verify_migration(mode_doc["v"] if mode_doc else None, had_enabled)
+        if mig:
+            await self.set("verify_mode", mig[0])
+            await self.set("verify_enabled", mig[1])
         try:
             STATE["mongo"] = (await self.client.server_info()).get("version", "?")
         except Exception:
@@ -104,8 +117,7 @@ class DB:
         before = await self.users.find_one_and_update(
             {"_id": u["id"]},
             {"$set": {"name": name, "username": u.get("username")},
-             "$setOnInsert": {"coins": 0, "ads_watched": 0, "last_ad": 0, "last_daily": 0,
-                              "joined": int(time.time()), "banned": 0,
+             "$setOnInsert": {"joined": int(time.time()), "banned": 0,
                               "verified_until": 0, "last_start": 0}},
             upsert=True, return_document=ReturnDocument.BEFORE)
         if before is None:
@@ -117,16 +129,12 @@ class DB:
 
     async def stats(self):
         day = int(time.time()) - 86400
-        agg = await self.users.aggregate([{"$group": {
-            "_id": None, "ads": {"$sum": "$ads_watched"}, "coins": {"$sum": "$coins"}}}]).to_list(1)
-        a = agg[0] if agg else {}
         return {
             "users": await self.users.count_documents({}),
             "new24": await self.users.count_documents({"joined": {"$gt": day}}),
             "banned": await self.users.count_documents({"banned": 1}),
             "links": await self.links.count_documents({}),
             "fsub": await self.fsub.count_documents({}),
-            "ads": a.get("ads", 0), "coins": a.get("coins", 0),
         }
 
 
