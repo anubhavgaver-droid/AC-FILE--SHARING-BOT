@@ -1,64 +1,77 @@
-"""⚙️ BOT SETTINGS - a menu of big full-width buttons (one per row), each opening its own screen.
+"""⚙️ BOT SETTINGS - big full-width buttons like the reference bot, each opening its own screen.
 
-   🖼 WELCOME · 🔐 VERIFICATION · 📁 FILES · 📢 FORCE-SUB · 📜 LOG CHANNEL ·
-   ♾ PERMANENT LINK · 🎞 START STICKER · 🛠 GENERAL
+   🎯 MONETAG ADS ─ 🔑 account · 🎛 ads mode · 🍿 tutorial · 🎓 ads watched today · ON/OFF
+   ⏰ TOKEN VERIFICATION ─ FIRST / SECOND verification (shortener, tutorial, time, verified today, ON/OFF)
+   📢 FORCE SUBSCRIBE · 🖼 WELCOME · 🎞 START STICKER · ♻️ AUTO DELETE · 📜 LOG CHANNEL
+   ♾ PERMANENT LINK · 🔒 PROTECT CONTENT · 📁 FILES · 🛠 GENERAL
 
-Screen codes (used in callback data  t:<key>:<screen>, s:<key>:<screen> ...  and  <screen>:home):
-   w = welcome   vf = verification   fl = files   lg = log channel
-   pm = permanent link   st = start sticker   gn = general      a = this hub
+Screen codes (callback data  t:<key>:<screen>, s:<key>:<screen> ...  and  <screen>:home):
+   mt monetag · ma monetag account · mm ads mode · tk token verification · v1 first · v2 second
+   w welcome · fl files · lg log channel · pm permanent link · st start sticker · gn general · a = this hub
 """
 from aiogram.types import InlineKeyboardMarkup
 
 import config
-from db import db
-from store_panel import files_screen, log_screen, perm_screen, sticker_screen
+from db import STATE, db
+from meta import fmt_value
 from plugins.permalink import enabled as permalink_on
-from ui import b
-from verify_panel import MODE_NAMES, current_mode, verify_screen
+from plugins.verify import active_steps
+from store_panel import files_screen, log_screen, perm_screen, sticker_screen
+from ui import b, pdot, quote
+from verify_panel import (ads_mode_screen, first_screen, monetag_account_screen, monetag_screen,
+                          second_screen, token_screen)
 from welcome import welcome_screen
 
 
 def general_screen():
+    from ui import screen_text
     n = len(db.admin_ids)
-    text = (f"🛠 <b>GENERAL</b>\n\n👥 Owners & admins: <b>{n}</b>\n🤖 Version: <code>v{config.VERSION}</code>")
+    text = screen_text("🛠", "GENERAL", "ADMINS, STATISTICS, BROADCAST, BAN AND RESTART.",
+                       f"OWNERS & ADMINS - <b>{n}</b>", f"VERSION - <code>v{config.VERSION}</code>")
     rows = [
-        [b(f"👥 Admins ({n})", "ad:menu"), b("📊 Stats", "a:stats")],
-        [b("📢 Broadcast", "a:bc"), b("🚫 Ban / Unban", "a:ban")],
-        [b("🔄 Restart Bot", "a:restart")],
+        [b(f"👥 ADMINS ({n})", "ad:menu"), b("📊 STATS", "a:stats")],
+        [b("📢 BROADCAST", "a:bc"), b("🚫 BAN / UNBAN", "a:ban")],
+        [b("🔄 RESTART BOT", "a:restart")],
     ]
     return text, rows
 
 
 SCREENS = {
-    "w": welcome_screen, "vf": verify_screen, "fl": files_screen, "lg": log_screen,
+    "mt": monetag_screen, "ma": monetag_account_screen, "mm": ads_mode_screen,
+    "tk": token_screen, "v1": first_screen, "v2": second_screen,
+    "w": welcome_screen, "fl": files_screen, "lg": log_screen,
     "pm": perm_screen, "st": sticker_screen, "gn": general_screen,
 }
+BACKS = {"ma": "mt", "mm": "mt", "v1": "tk", "v2": "tk"}  # everything else goes back to the hub ("a")
 
 
 def hub_view():
-    on = db.get("verify_enabled") == "1"
-    text = (f"⚙️ <b>BOT SETTINGS</b> · v{config.VERSION}\n\n"
-            f"🔐 Verification: {'✅ ON · ' + MODE_NAMES[current_mode()] if on else '❌ OFF'}\n"
-            f"♾ Permanent link: {'✅ ON' if permalink_on() else '❌ OFF'}\n"
-            f"📢 Force-sub: {db.fsub_n}/{config.FSUB_MAX} channels")
+    ad = db.geti("autodel_minutes", 0)
+    token_on = bool(active_steps())
+    text = (f"⚙️ <b>BOT SETTINGS</b>\n\n"
+            + quote("CUSTOMIZE YOUR SETTINGS AS PER YOUR NEED.") + "\n\n"
+            + quote("NOTE: THESE SETTINGS APPLY TO ALL LINKS CREATED BY THIS BOT, BY THE OWNER AND BY ALL ADMINS.")
+            + f"\n\n<i>v{config.VERSION} · @{STATE['bot'] or 'bot'}</i>")
     rows = [
-        [b("🖼 WELCOME", "w:home")],
-        [b("🔐 VERIFICATION", "vf:home")],
-        [b("📁 FILES", "fl:home")],
-        [b("📢 FORCE-SUB", "fs:menu")],
-        [b("📜 LOG CHANNEL", "lg:home")],
-        [b("♾ PERMANENT LINK", "pm:home")],
-        [b("🎞 START STICKER", "st:home")],
-        [b("🛠 GENERAL", "gn:home")],
+        [b(f"🎯 MONETAG ADS  {pdot(db.get('monetag_on') == '1')}", "mt:home")],
+        [b(f"⏰ TOKEN VERIFICATION  {pdot(token_on)}", "tk:home")],
+        [b(f"📢 FORCE SUBSCRIBE  ({db.fsub_n}/{config.FSUB_MAX})", "fs:menu")],
+        [b("🖼 WELCOME", "w:home"), b(f"🎞 START STICKER  {pdot(db.get('start_sticker'))}", "st:home")],
+        [b(f"♻️ AUTO DELETE  ({fmt_value('min', ad)})", "tm:autodel_minutes:a"),
+         b(f"📜 LOG CHANNEL  {pdot(db.get('log_channel'))}", "lg:home")],
+        [b(f"♾ PERMANENT LINK  {pdot(permalink_on())}", "pm:home")],
+        [b(f"🔒 PROTECT CONTENT - {'✅' if db.get('protect_content') == '1' else '❌'}", "t:protect_content:a")],
+        [b("📁 FILES", "fl:home"), b("🛠 GENERAL", "gn:home")],
         [b("⬅️ BACK", "u:home")],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def render_screen(code: str):
-    """(text, keyboard) of one screen, with a BACK button to the hub."""
+    """(text, keyboard) of one screen, with a BACK button (to its parent screen or the hub)."""
     text, rows = SCREENS[code]()
-    return text, InlineKeyboardMarkup(inline_keyboard=rows + [[b("⬅️ BACK", "a:home")]])
+    back = BACKS.get(code, "a")
+    return text, InlineKeyboardMarkup(inline_keyboard=rows + [[b("⬅️ BACK", f"{back}:home")]])
 
 
 def view_for(code: str):
